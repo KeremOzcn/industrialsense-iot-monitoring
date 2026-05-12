@@ -1,0 +1,46 @@
+# ==============================================================
+#  IndustrialSense — Test Configuration
+# ==============================================================
+#  Used by @SpringBootTest. Disables simulator, uses clean H2.
+# ==============================================================
+
+spring:
+  datasource:
+    url: jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: false
+
+  h2:
+    console:
+      enabled: false
+
+  cache:
+    type: simple
+
+  flyway:
+    enabled: false
+
+# Disable the simulator during tests
+sensor:
+  simulator:
+    enabled: false
+    interval-ms: 5000
+    anomaly-injection-rate: 0.10
+    noise-percentage: 5
+
+app:
+  security:
+    jwt-secret: test-secret-key-must-be-at-least-256-bits-long-for-hmac-sha256-algorithm
+    jwt-expiration-ms: 3600000
+    admin-username: testadmin
+    admin-password: "{noop}testpass"
+
+logging:
+  level:
+    com.industrialsense: WARN

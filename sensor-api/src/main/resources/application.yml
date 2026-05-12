@@ -1,0 +1,94 @@
+# ==============================================================
+#  IndustrialSense — Application Configuration (Default / Dev)
+# ==============================================================
+#  This profile uses H2 in-memory database for rapid development.
+#  For production PostgreSQL config, see application-prod.yml.
+# ==============================================================
+
+spring:
+  application:
+    name: dokuma-fabrikasi-izleme
+
+  profiles:
+    active: dev
+
+  # ======================== JPA / Hibernate =====================
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+        dialect: org.hibernate.dialect.H2Dialect
+
+  # ======================== H2 Database =========================
+  datasource:
+    url: jdbc:h2:mem:industrialsense;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+
+  # ======================== H2 Console ==========================
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+
+  # ======================== Cache ================================
+  cache:
+    type: simple
+
+  # ======================== Flyway ================================
+  flyway:
+    enabled: false
+
+# ======================== Springdoc / Swagger UI ================
+springdoc:
+  swagger-ui:
+    persist-authorization: true
+
+# ======================== Server ================================
+server:
+  port: 8081
+  servlet:
+    context-path: /
+
+# ======================== Actuator ==============================
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+  health:
+    redis:
+      enabled: false
+
+# ======================== Logging ===============================
+logging:
+  level:
+    com.industrialsense: DEBUG
+    org.springframework.web: INFO
+    org.hibernate.SQL: DEBUG
+
+
+# ======================== Sensor Simulator ======================
+sensor:
+  simulator:
+    enabled: true
+    interval-ms: 5000
+    anomaly-injection-rate: 0.10
+    noise-percentage: 5
+    api-username: admin
+    api-password: admin123
+
+# ======================== Security / JWT ========================
+app:
+  security:
+    jwt-secret: dev-secret-key-must-be-at-least-256-bits-long-for-hmac-sha256-algorithm
+    jwt-expiration-ms: 86400000
+    admin-username: admin
+    admin-password: "{noop}admin123"
