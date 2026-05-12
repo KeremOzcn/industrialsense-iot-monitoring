@@ -16,31 +16,31 @@ A production-grade Spring Boot application that ingests live sensor data from fa
 ┌─────────────────────────▼────────────────────────────────────┐
 │             sensor-api  (Spring Boot 3.2 / Java 17)          │
 │                                                              │
-│  ┌─────────────┐  ┌───────────────────┐  ┌───────────────┐  │
-│  │ Auth Layer  │  │  REST Controllers │  │  Rate Limit   │  │
-│  │ JWT / BCrypt│  │  /api/sensors     │  │  Bucket4j +   │  │
-│  └─────────────┘  │  /api/anomalies   │  │  Caffeine     │  │
-│                   │  /api/auth        │  └───────────────┘  │
-│                   └────────┬──────────┘                     │
-│                            │                                │
-│  ┌─────────────────────────▼──────────────────────────────┐ │
-│  │                    Service Layer                       │ │
-│  │  SensorService  │  SensorReadingService                │ │
-│  │  AnomalyDetectionService  │  AIPredictionService       │ │
-│  │  (rule engine)              (async WebClient)          │ │
-│  └─────────────────────────┬──────────────────────────────┘ │
-│                            │                                │
-│  ┌─────────────────────────▼──────────────────────────────┐ │
-│  │          Persistence  (Spring Data JPA + Flyway)       │ │
-│  └─────────────────────────┬──────────────────────────────┘ │
+│  ┌─────────────┐  ┌───────────────────┐  ┌───────────────┐   │
+│  │ Auth Layer  │  │  REST Controllers │  │  Rate Limit   │   │
+│  │ JWT / BCrypt│  │  /api/sensors     │  │  Bucket4j +   │   │
+│  └─────────────┘  │  /api/anomalies   │  │  Caffeine     │   │
+│                   │  /api/auth        │  └───────────────┘   │
+│                   └────────┬──────────┘                      │
+│                            │                                 │
+│  ┌─────────────────────────▼──────────────────────────────┐  │
+│  │                    Service Layer                       │  │
+│  │  SensorService  │  SensorReadingService                │  │
+│  │  AnomalyDetectionService  │  AIPredictionService       │  │
+│  │  (rule engine)              (async WebClient)          │  │
+│  └─────────────────────────┬──────────────────────────────┘  │
+│                            │                                 │
+│  ┌─────────────────────────▼──────────────────────────────┐  │
+│  │          Persistence  (Spring Data JPA + Flyway)       │  │
+│  └─────────────────────────┬──────────────────────────────┘  │
 └────────────────────────────┼─────────────────────────────────┘
                              │
          ┌───────────────────┼──────────────────┐
          │                   │                  │
 ┌────────▼──────┐  ┌─────────▼──────┐  ┌────────▼──────────┐
-│ PostgreSQL 15 │  │   Redis 7      │  │ anomaly-predictor  │
-│ (primary DB)  │  │ (response      │  │ FastAPI / Python   │
-│               │  │  cache)        │  │ Z-score model      │
+│ PostgreSQL 15 │  │   Redis 7      │  │ anomaly-predictor │
+│ (primary DB)  │  │ (response      │  │ FastAPI / Python  │
+│               │  │  cache)        │  │ Z-score model     │
 └───────────────┘  └────────────────┘  └───────────────────┘
          ▲
 ┌────────┴─────────────────────────────────────────────────┐
