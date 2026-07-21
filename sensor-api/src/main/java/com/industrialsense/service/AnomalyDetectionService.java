@@ -16,26 +16,34 @@ public class AnomalyDetectionService {
 
     private final AnomalyRuleRepository ruleRepository;
 
-    public void evaluateReading(SensorReading reading) {
+    /**
+     * Evaluates a reading against its sensor's active rules, flags it as an
+     * anomaly if any threshold is breached, and returns the breached rule so
+     * callers can raise an alert with severity/threshold context.
+     *
+     * @param reading the reading to evaluate; its {@code isAnomaly} flag is mutated in place
+     * @return the first breached {@link AnomalyRule}, or {@code null} if the reading is not anomalous
+     */
+    public AnomalyRule evaluateReading(SensorReading reading) {
         if (reading == null || reading.getValue() == null || reading.getSensor() == null
                 || reading.getSensor().getId() == null) {
             log.warn("Invalid reading provided for anomaly evaluation.");
-            return;
+            return null;
         }
 
         List<AnomalyRule> rules = ruleRepository.findBySensorId(reading.getSensor().getId());
 
         if (rules.isEmpty()) {
             reading.setIsAnomaly(false);
-            return;
+            return null;
         }
 
         double value = reading.getValue();
-        boolean isAnomaly = false;
+        AnomalyRule breachedRule = null;
 
         for (AnomalyRule rule : rules) {
             if (value < rule.getMinThreshold() || value > rule.getMaxThreshold()) {
-                isAnomaly = true;
+                breachedRule = rule;
                 log.warn("ANOMALY DETECTED! Severity: {} | Sensor: {} | Value: {} | Allowed Range: [{} - {}]",
                         rule.getSeverity(),
                         reading.getSensor().getName(),
@@ -46,6 +54,7 @@ public class AnomalyDetectionService {
             }
         }
 
-        reading.setIsAnomaly(isAnomaly);
+        reading.setIsAnomaly(breachedRule != null);
+        return breachedRule;
     }
 }

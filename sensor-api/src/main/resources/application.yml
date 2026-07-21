@@ -1,8 +1,9 @@
 # ==============================================================
 #  IndustrialSense — Application Configuration (Default / Dev)
 # ==============================================================
-#  This profile uses H2 in-memory database for rapid development.
-#  For production PostgreSQL config, see application-prod.yml.
+#  This profile uses the same PostgreSQL engine as production (via
+#  docker-compose) so dev/test/prod share one database engine.
+#  H2 is still used for the `test` profile — see application-test.yml.
 # ==============================================================
 
 spring:
@@ -15,24 +16,18 @@ spring:
   # ======================== JPA / Hibernate =====================
   jpa:
     hibernate:
-      ddl-auto: create-drop
+      ddl-auto: validate
     show-sql: true
     properties:
       hibernate:
         format_sql: true
 
-  # ======================== H2 Database =========================
+  # ======================== PostgreSQL (docker-compose) ==========
   datasource:
-    url: jdbc:h2:mem:industrialsense;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
-    driver-class-name: org.h2.Driver
-    username: sa
-    password:
-
-  # ======================== H2 Console ==========================
-  h2:
-    console:
-      enabled: true
-      path: /h2-console
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/${DB_NAME:industrialsense}
+    username: ${DB_USERNAME:is_admin}
+    password: ${DB_PASSWORD:is_password}
+    driver-class-name: org.postgresql.Driver
 
   # ======================== Cache ================================
   cache:
@@ -40,7 +35,18 @@ spring:
 
   # ======================== Flyway ================================
   flyway:
-    enabled: false
+    enabled: true
+
+  # ======================== Mail (MailHog, local dev) =============
+  mail:
+    host: ${SMTP_HOST:localhost}
+    port: ${SMTP_PORT:1025}
+    properties:
+      mail:
+        smtp:
+          auth: false
+          starttls:
+            enable: false
 
 # ======================== Springdoc / Swagger UI ================
 springdoc:
@@ -91,3 +97,10 @@ app:
     jwt-expiration-ms: 86400000
     admin-username: admin
     admin-password: "{noop}admin123"
+
+  # ====================== Anomaly Email Alerts ===================
+  alerts:
+    enabled: true
+    from-address: alerts@industrialsense.local
+    recipients: oncall@industrialsense.local
+    cooldown-minutes: 15

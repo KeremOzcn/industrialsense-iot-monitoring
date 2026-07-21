@@ -2,10 +2,12 @@ package com.industrialsense.service;
 
 import com.industrialsense.dto.ReadingSubmissionRequest;
 import com.industrialsense.dto.SensorReadingResponse;
+import com.industrialsense.model.AnomalyRule;
 import com.industrialsense.model.Sensor;
 import com.industrialsense.model.SensorReading;
 import com.industrialsense.repository.SensorReadingRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -16,12 +18,14 @@ import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class SensorReadingService {
 
     private final SensorReadingRepository readingRepository;
     private final SensorService sensorService;
     private final AnomalyDetectionService anomalyDetectionService;
     private final AIPredictionService aiPredictionService;
+    private final EmailAlertService emailAlertService;
 
     @Transactional
     @SuppressWarnings("null") // Spring Data save() @NonNull generic not resolved by IDE null checker
@@ -35,9 +39,21 @@ public class SensorReadingService {
                 .isAnomaly(false)
                 .build();
 
-        anomalyDetectionService.evaluateReading(reading);
+        AnomalyRule breachedRule = anomalyDetectionService.evaluateReading(reading);
         SensorReadingResponse response = SensorReadingResponse.from(
                 Objects.requireNonNull(readingRepository.save(reading)));
+
+        if (breachedRule != null) {
+            // Guarded: the alert executor rejecting a task (e.g. saturated under a real
+            // incident) must never roll back the reading write that just succeeded above.
+            try {
+                emailAlertService.sendRuleBasedAlertAsync(sensorId, reading.getId(), reading.getValue(),
+                        breachedRule.getMinThreshold(), breachedRule.getMaxThreshold(),
+                        breachedRule.getSeverity(), reading.getTimestamp());
+            } catch (RuntimeException ex) {
+                log.error("Failed to dispatch anomaly alert for sensor {}: {}", sensorId, ex.getMessage());
+            }
+        }
         aiPredictionService.predictFutureAnomalyAsync(sensorId);
 
         return response;

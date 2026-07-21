@@ -24,6 +24,7 @@ public class AIPredictionService {
 
     private final WebClient predictorWebClient;
     private final SensorReadingRepository readingRepository;
+    private final EmailAlertService emailAlertService;
 
     /**
      * Sends the last 20 readings of a sensor to the Python AI microservice.
@@ -54,6 +55,17 @@ public class AIPredictionService {
                             if (response.isAnomalyPredicted()) {
                                 log.warn("[AI PREDICTOR] Statistical Trend Anomaly Detected! Sensor: {}, Z-Score: {}",
                                         sensorId, response.getZScore());
+                                double latestValue = chronological.get(chronological.size() - 1);
+                                // Guarded: an exception thrown from this onNext callback (e.g. the
+                                // alert executor rejecting the task) would otherwise propagate into
+                                // Reactor's signal handling on the WebClient's event-loop thread.
+                                try {
+                                    emailAlertService.sendAiPredictedAlertAsync(sensorId, latestValue,
+                                            response.getZScore());
+                                } catch (RuntimeException ex) {
+                                    log.error("Failed to dispatch AI-predicted alert for sensor {}: {}",
+                                            sensorId, ex.getMessage());
+                                }
                             }
                         },
                         error -> log.debug("AI predictor unavailable: {}", error.getMessage())

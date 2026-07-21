@@ -20,7 +20,8 @@ A production-grade Spring Boot application that ingests live sensor data from fa
 │  │ Auth Layer  │  │  REST Controllers │  │  Rate Limit   │   │
 │  │ JWT / BCrypt│  │  /api/sensors     │  │  Bucket4j +   │   │
 │  └─────────────┘  │  /api/anomalies   │  │  Caffeine     │   │
-│                   │  /api/auth        │  └───────────────┘   │
+│                   │  /api/alerts      │  └───────────────┘   │
+│                   │  /api/auth        │                      │
 │                   └────────┬──────────┘                      │
 │                            │                                 │
 │  ┌─────────────────────────▼──────────────────────────────┐  │
@@ -28,6 +29,7 @@ A production-grade Spring Boot application that ingests live sensor data from fa
 │  │  SensorService  │  SensorReadingService                │  │
 │  │  AnomalyDetectionService  │  AIPredictionService       │  │
 │  │  (rule engine)              (async WebClient)          │  │
+│  │  EmailAlertService (async, template-based alerts)      │  │
 │  └─────────────────────────┬──────────────────────────────┘  │
 │                            │                                 │
 │  ┌─────────────────────────▼──────────────────────────────┐  │
@@ -35,14 +37,14 @@ A production-grade Spring Boot application that ingests live sensor data from fa
 │  └─────────────────────────┬──────────────────────────────┘  │
 └────────────────────────────┼─────────────────────────────────┘
                              │
-         ┌───────────────────┼──────────────────┐
-         │                   │                  │
-┌────────▼──────┐  ┌─────────▼──────┐  ┌────────▼──────────┐
-│ PostgreSQL 15 │  │   Redis 7      │  │ anomaly-predictor │
-│ (primary DB)  │  │ (response      │  │ FastAPI / Python  │
-│               │  │  cache)        │  │ Z-score model     │
-└───────────────┘  └────────────────┘  └───────────────────┘
-         ▲
+         ┌───────────────────┼──────────────────┬─────────────┐
+         │                   │                  │             │
+┌────────▼──────┐  ┌─────────▼──────┐  ┌────────▼──────────┐ ┌▼──────────┐
+│ PostgreSQL 15 │  │   Redis 7      │  │ anomaly-predictor │ │  SMTP     │
+│ (dev + prod)  │  │ (response      │  │ FastAPI / Python  │ │ MailHog   │
+│               │  │  cache)        │  │ Z-score model     │ │ (dev) /   │
+└───────────────┘  └────────────────┘  └───────────────────┘ │ real (prod)│
+         ▲                                                    └───────────┘
 ┌────────┴─────────────────────────────────────────────────┐
 │        sensor-simulator  (Spring Boot, embedded)         │
 │  Generates realistic readings every 5 s with ±5% noise   │
@@ -73,10 +75,11 @@ A production-grade Spring Boot application that ingests live sensor data from fa
 | Framework | Spring Boot 3.5.16 |
 | Security | Spring Security 6, JJWT 0.12.6 (HMAC-SHA256) |
 | Persistence | Spring Data JPA, Hibernate 6, Flyway |
-| Database | PostgreSQL 15 (prod) / H2 in-memory (dev/test) |
+| Database | PostgreSQL 15 (dev + prod, via docker-compose) / H2 (test profile only) |
 | Cache | Redis 7 + Spring Cache |
 | Rate Limiting | Bucket4j + Caffeine (bounded, 10 k clients) |
 | HTTP Client | Spring WebFlux WebClient (non-blocking) |
+| Email Alerts | Spring Mail (SMTP), async delivery, MailHog for local dev |
 | Build | Maven 3 — multi-module |
 | API Docs | SpringDoc OpenAPI 3 / Swagger UI |
 | AI Predictor | FastAPI + NumPy (Z-score, Python 3.11) |
@@ -87,33 +90,16 @@ A production-grade Spring Boot application that ingests live sensor data from fa
 
 ## Quick Start
 
-### Option 1 — Docker Compose (recommended)
-
-Starts PostgreSQL, Redis, and the AI predictor. Run the Spring Boot app alongside.
+Both dev and prod profiles run on PostgreSQL — start the infrastructure with
+Docker Compose first (PostgreSQL, Redis, the AI predictor, and MailHog for
+local email testing).
 
 ```bash
-# Clone
 git clone <repo-url> && cd JavaProject
-
-# Set required secrets
-export APP_JWT_SECRET="replace-with-a-256-bit-secret"
-export ADMIN_USERNAME="admin"
-export ADMIN_PASSWORD="{bcrypt}\$2a\$10\$..."   # bcrypt hash
-
-# Start infrastructure
 docker compose up -d
-
-# Run the API (production profile)
-cd sensor-api
-mvn spring-boot:run -Dspring-boot.run.profiles=prod
 ```
 
-- API: `http://localhost:8080`
-- Swagger UI disabled in prod (re-enable via `springdoc.swagger-ui.enabled=true`)
-
-### Option 2 — Development mode (no Docker)
-
-Uses H2 in-memory database. Simulator auto-starts.
+### Option 1 — Development mode
 
 ```bash
 cd sensor-api
@@ -122,8 +108,28 @@ mvn spring-boot:run
 
 - API: `http://localhost:8081`
 - Swagger UI: `http://localhost:8081/swagger-ui.html`
-- H2 Console: `http://localhost:8081/h2-console`
 - Default credentials: `admin` / `admin123`
+- Alert emails land in MailHog's web UI: `http://localhost:8025` (no real SMTP needed)
+
+### Option 2 — Production profile
+
+```bash
+# Set required secrets
+export APP_JWT_SECRET="replace-with-a-256-bit-secret"
+export ADMIN_USERNAME="admin"
+export ADMIN_PASSWORD="{bcrypt}\$2a\$10\$..."   # bcrypt hash
+export SMTP_HOST="smtp.your-provider.com"
+export SMTP_USERNAME="..."
+export SMTP_PASSWORD="..."
+export ALERT_FROM_EMAIL="alerts@your-domain.com"
+export ALERT_RECIPIENTS="ops@your-domain.com,oncall@your-domain.com"
+
+cd sensor-api
+mvn spring-boot:run -Dspring-boot.run.profiles=prod
+```
+
+- API: `http://localhost:8080`
+- Swagger UI disabled in prod (re-enable via `springdoc.swagger-ui.enabled=true`)
 
 ---
 
@@ -139,6 +145,15 @@ mvn spring-boot:run
 | `SPRING_DATASOURCE_PASSWORD` | Yes | Database password |
 | `SPRING_REDIS_HOST` | Yes | Redis hostname |
 | `AI_PREDICTOR_URL` | No | AI predictor base URL (default: `http://localhost:8000`) |
+| `SMTP_HOST` | Yes | SMTP server hostname |
+| `SMTP_PORT` | No | SMTP port (default: `587`) |
+| `SMTP_USERNAME` / `SMTP_PASSWORD` | Yes | SMTP credentials |
+| `ALERT_FROM_EMAIL` | Yes* | Sender address for anomaly alert emails |
+| `ALERT_RECIPIENTS` | Yes* | Comma-separated recipient list (e.g. `ops@x.com,oncall@x.com`) |
+| `ALERT_COOLDOWN_MINUTES` | No | Minimum minutes between alerts for the same sensor (default: `15`) |
+| `ALERTS_ENABLED` | No | Master on/off switch for email alerts (default: `true`) |
+
+*If unset, alerting is skipped with a warning rather than failing startup — the rest of the API keeps working.
 
 ---
 
@@ -204,6 +219,12 @@ POST /api/auth/login
 |---|---|---|
 | `GET` | `/api/anomalies` | All anomalies across all sensors (paginated) |
 
+### Alerts
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/api/alerts` | Anomaly alert email audit trail — sent/failed, most recent first (paginated) |
+
 All responses use a consistent envelope:
 ```json
 { "success": true, "data": { ... }, "error": null }
@@ -223,6 +244,18 @@ When a reading is submitted, two engines run:
 
 ---
 
+## Anomaly Email Alerts
+
+When either engine flags an anomaly, `EmailAlertService` raises an alert:
+
+- **Template-based, not LLM-generated** — the message is composed deterministically from the sensor, severity, breached threshold (or Z-score), and a sensor-type-specific recommended action (e.g. vibration → "inspect bearing wear and shaft alignment"). No external AI API, key, or cost.
+- **Async** (`@Async` on a dedicated bounded thread pool) — a slow or unreachable SMTP server never delays the reading-submission response.
+- **Cooldown per sensor** (default 15 min, `ALERT_COOLDOWN_MINUTES`) — prevents flooding recipients while a sensor stays in a sustained anomalous state.
+- **Full audit trail** — every attempt (sent or failed) is recorded in the `anomaly_alerts` table and readable via `GET /api/alerts`, regardless of delivery outcome.
+- **Local dev**: emails go to MailHog (`http://localhost:8025`) — no real mailbox needed. **Prod**: any SMTP provider via `SMTP_*` env vars.
+
+---
+
 ## Running Tests
 
 ```bash
@@ -230,13 +263,16 @@ cd sensor-api
 mvn test
 ```
 
-**17 tests — 0 failures:**
+**24 tests — 0 failures:**
 
 | Suite | Tests | Type |
 |---|---|---|
 | `AnomalyDetectionServiceTest` | 10 — boundary, multi-rule, null-safety | Unit |
+| `EmailAlertServiceTest` | 7 — send/fail/cooldown/disabled/no-recipients | Unit |
 | `SensorIntegrationTest` | 6 — full HTTP, real Spring context, H2 | Integration |
 | `IndustrialSenseApplicationTests` | 1 — context load | Smoke |
+
+Alerts are disabled in the `test` profile (`application-test.yml`) — tests assert on the detection pipeline, not on real email delivery.
 
 ---
 
@@ -245,21 +281,26 @@ mvn test
 ```
 JavaProject/
 ├── pom.xml                          # Root parent POM
-├── docker-compose.yml               # PostgreSQL + Redis + predictor
+├── docker-compose.yml               # PostgreSQL + Redis + predictor + MailHog
 ├── sensor-api/                      # Main Spring Boot application
 │   └── src/
 │       ├── main/java/com/industrialsense/
-│       │   ├── controller/          # REST controllers (Auth, Sensor, Anomaly)
-│       │   ├── service/             # Business logic
-│       │   ├── model/               # JPA entities
+│       │   ├── controller/          # REST controllers (Auth, Sensor, Anomaly, Alert)
+│       │   ├── service/             # Business logic (incl. EmailAlertService)
+│       │   ├── model/               # JPA entities (incl. AnomalyAlert)
 │       │   ├── dto/                 # Request / response Java records
 │       │   ├── repository/          # Spring Data JPA repositories
 │       │   ├── security/            # JWT provider, auth filter, SecurityConfig
-│       │   ├── config/              # CORS, cache, OpenAPI, properties
+│       │   ├── config/              # CORS, cache, OpenAPI, alert/async properties
 │       │   └── filter/              # RateLimitFilter, RequestLoggingFilter
+│       ├── main/resources/db/migration/
+│       │   ├── V1__initial_schema.sql
+│       │   └── V2__anomaly_alerts.sql
 │       └── test/java/com/industrialsense/
 │           ├── SensorIntegrationTest.java
-│           └── service/AnomalyDetectionServiceTest.java
+│           └── service/
+│               ├── AnomalyDetectionServiceTest.java
+│               └── EmailAlertServiceTest.java
 ├── sensor-simulator/                # Embedded scheduled data generator
 │   └── src/main/java/.../simulator/
 │       └── SensorDataGenerator.java

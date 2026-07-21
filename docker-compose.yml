@@ -9,7 +9,7 @@ services:
       POSTGRES_PASSWORD: is_password
       POSTGRES_DB: industrialsense
     ports:
-      - "5432:5432"
+      - "5433:5432" # host 5433 avoids clashing with other local Postgres instances on 5432
     volumes:
       - pgdata:/var/lib/postgresql/data
     restart: unless-stopped
@@ -43,6 +43,16 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
+
+  # MailHog — local SMTP sink for anomaly alert emails. Captures outgoing
+  # mail without a real provider; view it at http://localhost:8025.
+  mailhog:
+    image: mailhog/mailhog:latest
+    container_name: industrialsense_mailhog
+    ports:
+      - "1025:1025" # SMTP
+      - "8025:8025" # Web UI
+    restart: unless-stopped
 
 volumes:
   pgdata:

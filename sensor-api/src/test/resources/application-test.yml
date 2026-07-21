@@ -41,6 +41,11 @@ app:
     admin-username: testadmin
     admin-password: "{noop}testpass"
 
+  # Alerts disabled during tests — no SMTP server available, and tests
+  # assert on the detection pipeline, not on email delivery.
+  alerts:
+    enabled: false
+
 logging:
   level:
     com.industrialsense: WARN

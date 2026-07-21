@@ -42,6 +42,19 @@ spring:
     console:
       enabled: false
 
+  # ======================== Mail (SMTP) ===========================
+  mail:
+    host: ${SMTP_HOST}
+    port: ${SMTP_PORT:587}
+    username: ${SMTP_USERNAME}
+    password: ${SMTP_PASSWORD}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+
 server:
   port: ${PORT:8081}
 
@@ -77,3 +90,10 @@ app:
     jwt-expiration-ms: ${JWT_EXPIRATION_MS:86400000}
     admin-username: ${ADMIN_USERNAME}
     admin-password: ${ADMIN_PASSWORD}
+
+  # ====================== Anomaly Email Alerts ===================
+  alerts:
+    enabled: ${ALERTS_ENABLED:true}
+    from-address: ${ALERT_FROM_EMAIL:}
+    recipients: ${ALERT_RECIPIENTS:}
+    cooldown-minutes: ${ALERT_COOLDOWN_MINUTES:15}

@@ -53,6 +53,12 @@
             <artifactId>spring-boot-starter-webflux</artifactId>
         </dependency>
 
+        <!-- Email — anomaly alert notifications -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
+
         <!-- ================== Database Drivers ===================== -->
         <!-- H2 — in-memory database for dev/test profiles -->
         <dependency>
@@ -72,6 +78,14 @@
         <dependency>
             <groupId>org.flywaydb</groupId>
             <artifactId>flyway-core</artifactId>
+        </dependency>
+
+        <!-- Flyway 10+ split vendor support into separate modules; flyway-core
+             alone no longer recognizes PostgreSQL and fails migrations with
+             "Unsupported Database" -->
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-postgresql</artifactId>
         </dependency>
 
         <!-- Redis Caching -->

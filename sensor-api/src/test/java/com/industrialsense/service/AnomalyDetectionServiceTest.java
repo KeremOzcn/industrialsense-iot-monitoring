@@ -18,6 +18,8 @@ import java.util.Collections;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -70,9 +72,10 @@ class AnomalyDetectionServiceTest {
         SensorReading reading = createReading(50.0);
         when(ruleRepository.findBySensorId(1L)).thenReturn(List.of(createRule(20.0, 80.0, Severity.MEDIUM)));
 
-        anomalyService.evaluateReading(reading);
+        AnomalyRule result = anomalyService.evaluateReading(reading);
 
         assertFalse(reading.getIsAnomaly());
+        assertNull(result);
         verify(ruleRepository).findBySensorId(1L);
     }
 
@@ -102,22 +105,26 @@ class AnomalyDetectionServiceTest {
     @DisplayName("4. Value strictly below minThreshold SHOULD be an anomaly")
     void valueStrictlyBelowMinThreshold() {
         SensorReading reading = createReading(19.9);
-        when(ruleRepository.findBySensorId(1L)).thenReturn(List.of(createRule(20.0, 80.0, Severity.LOW)));
+        AnomalyRule rule = createRule(20.0, 80.0, Severity.LOW);
+        when(ruleRepository.findBySensorId(1L)).thenReturn(List.of(rule));
 
-        anomalyService.evaluateReading(reading);
+        AnomalyRule result = anomalyService.evaluateReading(reading);
 
         assertTrue(reading.getIsAnomaly());
+        assertSame(rule, result);
     }
 
     @Test
     @DisplayName("5. Value strictly above maxThreshold SHOULD be an anomaly")
     void valueStrictlyAboveMaxThreshold() {
         SensorReading reading = createReading(80.1);
-        when(ruleRepository.findBySensorId(1L)).thenReturn(List.of(createRule(20.0, 80.0, Severity.HIGH)));
+        AnomalyRule rule = createRule(20.0, 80.0, Severity.HIGH);
+        when(ruleRepository.findBySensorId(1L)).thenReturn(List.of(rule));
 
-        anomalyService.evaluateReading(reading);
+        AnomalyRule result = anomalyService.evaluateReading(reading);
 
         assertTrue(reading.getIsAnomaly());
+        assertSame(rule, result);
     }
 
     @Test
@@ -128,9 +135,10 @@ class AnomalyDetectionServiceTest {
         AnomalyRule strictRule = createRule(20.0, 80.0, Severity.HIGH); // 90 breaks this one
         when(ruleRepository.findBySensorId(1L)).thenReturn(List.of(broadRule, strictRule));
 
-        anomalyService.evaluateReading(reading);
+        AnomalyRule result = anomalyService.evaluateReading(reading);
 
         assertTrue(reading.getIsAnomaly());
+        assertSame(strictRule, result);
     }
 
     @Test
@@ -152,15 +160,18 @@ class AnomalyDetectionServiceTest {
         SensorReading reading = createReading(9999.9);
         when(ruleRepository.findBySensorId(1L)).thenReturn(Collections.emptyList());
 
-        anomalyService.evaluateReading(reading);
+        AnomalyRule result = anomalyService.evaluateReading(reading);
 
         assertFalse(reading.getIsAnomaly());
+        assertNull(result);
     }
 
     @Test
     @DisplayName("9. Null reading provided should short-circuit safely")
     void nullReadingProvided() {
-        anomalyService.evaluateReading(null);
+        AnomalyRule result = anomalyService.evaluateReading(null);
+
+        assertNull(result);
         verifyNoInteractions(ruleRepository);
     }
 
@@ -168,9 +179,10 @@ class AnomalyDetectionServiceTest {
     @DisplayName("10. Null value in reading should short-circuit safely")
     void nullValueInReading() {
         SensorReading reading = createReading(null);
-        anomalyService.evaluateReading(reading);
-        
+        AnomalyRule result = anomalyService.evaluateReading(reading);
+
         assertFalse(reading.getIsAnomaly());
+        assertNull(result);
         verifyNoInteractions(ruleRepository);
     }
 }
