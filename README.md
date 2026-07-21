@@ -14,7 +14,7 @@ A production-grade Spring Boot application that ingests live sensor data from fa
 └─────────────────────────┬────────────────────────────────────┘
                           │ HTTP  (JWT Bearer)
 ┌─────────────────────────▼────────────────────────────────────┐
-│             sensor-api  (Spring Boot 3.2 / Java 17)          │
+│             sensor-api  (Spring Boot 3.5 / Java 25)          │
 │                                                              │
 │  ┌─────────────┐  ┌───────────────────┐  ┌───────────────┐   │
 │  │ Auth Layer  │  │  REST Controllers │  │  Rate Limit   │   │
@@ -69,8 +69,8 @@ A production-grade Spring Boot application that ingests live sensor data from fa
 
 | Layer | Technology |
 |---|---|
-| Language | Java 17 |
-| Framework | Spring Boot 3.2.5 |
+| Language | Java 25 |
+| Framework | Spring Boot 3.5.16 |
 | Security | Spring Security 6, JJWT 0.12.6 (HMAC-SHA256) |
 | Persistence | Spring Data JPA, Hibernate 6, Flyway |
 | Database | PostgreSQL 15 (prod) / H2 in-memory (dev/test) |
