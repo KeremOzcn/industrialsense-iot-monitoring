@@ -16,6 +16,7 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -27,9 +28,20 @@ public class SensorDataGenerator {
 
     private static final Logger log = LoggerFactory.getLogger(SensorDataGenerator.class);
 
+    /**
+     * The sensor list rarely changes, so it's cached and refreshed on this interval
+     * instead of being re-fetched every tick — combined with submitting all readings
+     * in one bulk call, this keeps the simulator's request volume (2 requests per
+     * tick regardless of sensor count) well under the per-client rate limit even
+     * as the sensor count grows.
+     */
+    private static final long SENSOR_LIST_REFRESH_MS = 60_000;
+
     private final RestTemplate restTemplate;
     private final Random random = new Random();
     private final AtomicReference<String> cachedToken = new AtomicReference<>();
+    private final AtomicReference<List<Map<String, Object>>> cachedSensors = new AtomicReference<>();
+    private volatile long lastSensorListFetchMs = 0L;
 
     @Value("${server.port:8080}")
     private String serverPort;
@@ -84,27 +96,14 @@ public class SensorDataGenerator {
     }
 
     @Scheduled(fixedRateString = "${sensor.simulator.interval-ms:5000}")
-    @SuppressWarnings("unchecked")
     public void generateData() {
         try {
-            String url = getApiBaseUrl();
-            HttpEntity<Void> entity = new HttpEntity<>(authHeaders());
-            ResponseEntity<ApiResponse> response = restTemplate.exchange(url, HttpMethod.GET, entity, ApiResponse.class);
-
-            ApiResponse body = response.getBody();
-            if (body == null || !body.isSuccess()) {
-                return;
-            }
-
-            // getAllSensors returns a Page — extract the "content" list
-            Map<String, Object> page = (Map<String, Object>) body.getData();
-            if (page == null) return;
-
-            List<Map<String, Object>> sensors = (List<Map<String, Object>>) page.get("content");
+            List<Map<String, Object>> sensors = getSensorsCached();
             if (sensors == null || sensors.isEmpty()) {
                 return;
             }
 
+            List<BulkReadingItem> readings = new ArrayList<>();
             for (Map<String, Object> sensor : sensors) {
                 Long id = ((Number) sensor.get("id")).longValue();
                 String type = (String) sensor.get("type");
@@ -112,17 +111,50 @@ public class SensorDataGenerator {
 
                 double baseValue = getBaseValueForType(type);
                 double finalValue = applyNoiseAndAnomalies(baseValue, type, name);
-
-                submitReading(id, finalValue);
+                readings.add(new BulkReadingItem(id, finalValue, Instant.now().toString()));
             }
+
+            submitBulkReadings(readings);
 
         } catch (HttpClientErrorException.Unauthorized e) {
             log.warn("[SIMULATOR] Token expired, re-authenticating...");
             cachedToken.set(null);
             authenticate();
         } catch (Exception e) {
-            log.debug("Simulator failed to communicate with API: {}", e.getMessage());
+            log.warn("Simulator failed to communicate with API", e);
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> getSensorsCached() {
+        List<Map<String, Object>> cached = cachedSensors.get();
+        long now = System.currentTimeMillis();
+        if (cached != null && (now - lastSensorListFetchMs) < SENSOR_LIST_REFRESH_MS) {
+            return cached;
+        }
+
+        String url = getApiBaseUrl();
+        HttpEntity<Void> entity = new HttpEntity<>(authHeaders());
+        ResponseEntity<ApiResponse> response = restTemplate.exchange(url, HttpMethod.GET, entity, ApiResponse.class);
+
+        ApiResponse body = response.getBody();
+        if (body == null || !body.isSuccess()) {
+            return cached;
+        }
+
+        // getAllSensors returns a Page — extract the "content" list
+        Map<String, Object> page = (Map<String, Object>) body.getData();
+        if (page == null) {
+            return cached;
+        }
+
+        List<Map<String, Object>> sensors = (List<Map<String, Object>>) page.get("content");
+        if (sensors != null) {
+            cachedSensors.set(sensors);
+            lastSensorListFetchMs = now;
+            return sensors;
+        }
+        return cached;
     }
 
     private double getBaseValueForType(String type) {
@@ -158,18 +190,18 @@ public class SensorDataGenerator {
         return Math.round(value * 100.0) / 100.0;
     }
 
-    private void submitReading(Long sensorId, double value) {
+    private void submitBulkReadings(List<BulkReadingItem> readings) {
         try {
-            String submitUrl = getApiBaseUrl() + "/" + sensorId + "/readings";
-            Map<String, Object> body = Map.of("value", value, "timestamp", Instant.now().toString());
-            HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, authHeaders());
+            String submitUrl = getApiBaseUrl() + "/readings/bulk";
+            HttpEntity<BulkSubmissionRequest> entity =
+                    new HttpEntity<>(new BulkSubmissionRequest(readings), authHeaders());
             restTemplate.postForEntity(submitUrl, entity, Void.class);
         } catch (HttpClientErrorException.Unauthorized e) {
-            log.warn("[SIMULATOR] Token expired on submit, re-authenticating...");
+            log.warn("[SIMULATOR] Token expired on bulk submit, re-authenticating...");
             cachedToken.set(null);
             authenticate();
         } catch (Exception e) {
-            log.debug("Failed to submit reading for sensor {}: {}", sensorId, e.getMessage());
+            log.debug("Failed to submit bulk readings: {}", e.getMessage());
         }
     }
 
@@ -185,4 +217,6 @@ public class SensorDataGenerator {
 
     public record LoginResponse(boolean success, TokenData data) {}
     public record TokenData(String token, String tokenType, long expiresIn) {}
+    public record BulkReadingItem(Long sensorId, double value, String timestamp) {}
+    public record BulkSubmissionRequest(List<BulkReadingItem> readings) {}
 }

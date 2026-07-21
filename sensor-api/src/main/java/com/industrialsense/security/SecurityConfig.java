@@ -66,6 +66,9 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
+                        // Static monitoring dashboard — public shell; it authenticates its own
+                        // API calls client-side via the same JWT flow as everything else.
+                        .requestMatchers("/dashboard.html", "/dashboard.js", "/dashboard.css").permitAll()
                         // H2 console disabled in prod via application-prod.yml; allowed here for dev only
                         .requestMatchers("/h2-console/**").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/info").permitAll()

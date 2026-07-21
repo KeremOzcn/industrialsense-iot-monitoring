@@ -3,7 +3,9 @@ package com.industrialsense.controller;
 import com.industrialsense.dto.AnomalyRuleRequest;
 import com.industrialsense.dto.AnomalyRuleResponse;
 import com.industrialsense.dto.ApiResponse;
+import com.industrialsense.dto.BulkReadingSubmissionRequest;
 import com.industrialsense.dto.ReadingSubmissionRequest;
+import com.industrialsense.dto.SensorOverviewResponse;
 import com.industrialsense.dto.SensorReadingResponse;
 import com.industrialsense.dto.SensorRegistrationRequest;
 import com.industrialsense.dto.SensorResponse;
@@ -75,6 +77,28 @@ public class SensorController {
             @Valid @RequestBody ReadingSubmissionRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success(readingService.submitReading(id, request), "Reading submitted successfully"));
+    }
+
+    @PostMapping("/readings/bulk")
+    @Operation(summary = "Submit readings for multiple sensors in a single request",
+            description = "Intended for high-frequency clients (e.g. the sensor simulator) to stay "
+                    + "well under the per-client rate limit instead of one request per sensor.")
+    @ApiResponses({
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "Readings recorded"),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "Validation error")
+    })
+    public ResponseEntity<ApiResponse<List<SensorReadingResponse>>> submitBulkReadings(
+            @Valid @RequestBody BulkReadingSubmissionRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success(readingService.submitBulkReadings(request.readings()),
+                        "Readings submitted successfully"));
+    }
+
+    @GetMapping("/overview")
+    @Operation(summary = "Get all sensors paired with their latest reading",
+            description = "Intended for dashboards — one call instead of one per sensor.")
+    public ResponseEntity<ApiResponse<List<SensorOverviewResponse>>> getSensorsOverview() {
+        return ResponseEntity.ok(ApiResponse.success(readingService.getSensorsOverview(), "Overview retrieved successfully"));
     }
 
     @GetMapping("/{id}")

@@ -1,11 +1,15 @@
 package com.industrialsense.service;
 
+import com.industrialsense.dto.BulkReadingItem;
 import com.industrialsense.dto.ReadingSubmissionRequest;
+import com.industrialsense.dto.SensorOverviewResponse;
 import com.industrialsense.dto.SensorReadingResponse;
+import com.industrialsense.exception.ResourceNotFoundException;
 import com.industrialsense.model.AnomalyRule;
 import com.industrialsense.model.Sensor;
 import com.industrialsense.model.SensorReading;
 import com.industrialsense.repository.SensorReadingRepository;
+import com.industrialsense.repository.SensorRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -14,6 +18,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 @Service
@@ -22,6 +28,7 @@ import java.util.Objects;
 public class SensorReadingService {
 
     private final SensorReadingRepository readingRepository;
+    private final SensorRepository sensorRepository;
     private final SensorService sensorService;
     private final AnomalyDetectionService anomalyDetectionService;
     private final AIPredictionService aiPredictionService;
@@ -77,5 +84,41 @@ public class SensorReadingService {
         return readingRepository
                 .findByIsAnomalyTrueOrderByTimestampDesc(pageable)
                 .map(SensorReadingResponse::from);
+    }
+
+    /**
+     * Submits multiple sensor readings in a single request/transaction — used by
+     * high-frequency clients (e.g. the sensor simulator) so N sensors cost one
+     * HTTP call instead of N, keeping well under the per-client rate limit.
+     * A single unknown sensor ID is skipped (logged) rather than failing the
+     * whole batch.
+     *
+     * @param items the readings to submit
+     * @return the successfully recorded readings, in submission order
+     */
+    @Transactional
+    public List<SensorReadingResponse> submitBulkReadings(List<BulkReadingItem> items) {
+        List<SensorReadingResponse> responses = new ArrayList<>();
+        for (BulkReadingItem item : items) {
+            try {
+                responses.add(submitReading(item.sensorId(),
+                        new ReadingSubmissionRequest(item.value(), item.timestamp())));
+            } catch (ResourceNotFoundException ex) {
+                log.warn("Skipping bulk reading for unknown sensor {}: {}", item.sensorId(), ex.getMessage());
+            }
+        }
+        return responses;
+    }
+
+    /**
+     * Returns every sensor paired with its latest reading, for dashboard/monitoring
+     * clients — one call instead of one per sensor.
+     */
+    @Transactional(readOnly = true)
+    public List<SensorOverviewResponse> getSensorsOverview() {
+        return sensorRepository.findAll().stream()
+                .map(sensor -> SensorOverviewResponse.from(sensor,
+                        readingRepository.findTopBySensorIdOrderByTimestampDesc(sensor.getId()).orElse(null)))
+                .toList();
     }
 }

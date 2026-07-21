@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IndustrialSense — Live Monitoring</title>
+<link rel="stylesheet" href="/dashboard.css">
+</head>
+<body>
+
+<div id="login-screen" class="login-screen">
+  <form id="login-form" class="login-card">
+    <h1>IndustrialSense</h1>
+    <p class="login-sub">Live sensor monitoring</p>
+    <label for="username">Username</label>
+    <input type="text" id="username" autocomplete="username" value="admin" required>
+    <label for="password">Password</label>
+    <input type="password" id="password" autocomplete="current-password" required>
+    <button type="submit">Sign in</button>
+    <p id="login-error" class="login-error" hidden></p>
+  </form>
+</div>
+
+<div id="app" class="app" hidden>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">●</span>
+      <span class="brand-name">IndustrialSense</span>
+      <span class="brand-sub">Live Monitoring</span>
+    </div>
+    <div class="topbar-status">
+      <span id="conn-dot" class="conn-dot"></span>
+      <span id="conn-label">Connecting…</span>
+      <span class="sep">·</span>
+      <span id="last-updated">—</span>
+      <button id="logout-btn" class="btn-ghost">Sign out</button>
+    </div>
+  </header>
+
+  <main class="content">
+    <section class="kpi-row" aria-label="Summary">
+      <div class="kpi-tile">
+        <span class="kpi-label">Sensors</span>
+        <span id="kpi-sensors" class="kpi-value">—</span>
+      </div>
+      <div class="kpi-tile kpi-tile--warn">
+        <span class="kpi-label">Active anomalies</span>
+        <span id="kpi-anomalies" class="kpi-value">—</span>
+      </div>
+      <div class="kpi-tile">
+        <span class="kpi-label">Alerts sent</span>
+        <span id="kpi-alerts" class="kpi-value">—</span>
+      </div>
+    </section>
+
+    <section aria-label="Sensors">
+      <h2 class="section-title">Sensors</h2>
+      <div id="sensor-grid" class="sensor-grid"></div>
+    </section>
+
+    <section aria-label="Sensor readings table">
+      <h2 class="section-title">Sensor readings</h2>
+      <div class="panel">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Sensor</th><th>Type</th><th>Location</th>
+                <th>Value</th><th>Status</th><th>Updated</th>
+              </tr>
+            </thead>
+            <tbody id="readings-body">
+              <tr><td colspan="6" class="empty-row">Loading…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel-row">
+      <div class="panel" aria-label="Recent anomalies">
+        <h2 class="section-title">Recent anomalies</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Sensor</th><th>Value</th><th>Time</th></tr>
+            </thead>
+            <tbody id="anomalies-body">
+              <tr><td colspan="3" class="empty-row">No anomalies yet</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel" aria-label="Recent alert emails">
+        <h2 class="section-title">Recent alert emails</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Sensor</th><th>Severity</th><th>Status</th><th>Time</th></tr>
+            </thead>
+            <tbody id="alerts-body">
+              <tr><td colspan="4" class="empty-row">No alerts yet</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script src="/dashboard.js"></script>
+</body>
+</html>

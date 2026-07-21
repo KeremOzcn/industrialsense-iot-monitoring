@@ -54,5 +54,52 @@ services:
       - "8025:8025" # Web UI
     restart: unless-stopped
 
+  # Adminer — lightweight web-based DB browser for local dev, no desktop
+  # client needed. View at http://localhost:8087 (System: PostgreSQL,
+  # Server: postgres, Username: is_admin, Password: is_password,
+  # Database: industrialsense).
+  adminer:
+    image: adminer:latest
+    container_name: industrialsense_adminer
+    ports:
+      - "8087:8080"
+    restart: unless-stopped
+    depends_on:
+      - postgres
+
+  # sensor-api — the Spring Boot app itself, containerized so the whole
+  # system (including the sensor simulator and monitoring dashboard) stays
+  # up via restart:unless-stopped instead of depending on a terminal
+  # session. Runs the `dev` profile (its demo credentials are appropriate
+  # here since this stays on localhost, not publicly exposed) with
+  # hostnames overridden for the container network. Dashboard at
+  # http://localhost:8081/dashboard.html.
+  sensor-api:
+    build:
+      context: .
+      dockerfile: sensor-api/Dockerfile
+    container_name: industrialsense_api
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      AI_PREDICTOR_URL: http://anomaly-predictor:8000
+      SMTP_HOST: mailhog
+    ports:
+      - "8081:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mailhog:
+        condition: service_started
+      anomaly-predictor:
+        condition: service_started
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8081/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
 volumes:
   pgdata:

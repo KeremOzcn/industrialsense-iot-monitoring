@@ -1,0 +1,8 @@
+**/target/
+.git
+.github
+.vscode
+.idea
+*.md
+docker/
+anomaly-predictor/

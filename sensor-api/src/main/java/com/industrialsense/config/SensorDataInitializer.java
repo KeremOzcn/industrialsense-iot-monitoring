@@ -29,26 +29,20 @@ public class SensorDataInitializer {
 
             log.info("Dokuma fabrikasi sensoerleri ve anomali kurallari yuekleniyor...");
 
-            // Dokuma Salonu A - Tezgah 1, 2, 3
+            // Dokuma Salonu A - Tezgah 1, 2 (10 sensors total across all 6 types)
             createSensor("SICAKLIK-TEZGAH-A1", SensorType.TEMPERATURE, "Dokuma Salonu A - Tezgah 1", "C",
                     16.0, 42.0, Severity.HIGH);
             createSensor("SICAKLIK-TEZGAH-A2", SensorType.TEMPERATURE, "Dokuma Salonu A - Tezgah 2", "C",
-                    16.0, 42.0, Severity.HIGH);
-            createSensor("SICAKLIK-TEZGAH-A3", SensorType.TEMPERATURE, "Dokuma Salonu A - Tezgah 3", "C",
                     16.0, 42.0, Severity.HIGH);
 
             createSensor("TITRESIM-TEZGAH-A1", SensorType.VIBRATION, "Dokuma Salonu A - Tezgah 1", "mm/s",
                     0.0, 2.5, Severity.MEDIUM);
             createSensor("TITRESIM-TEZGAH-A2", SensorType.VIBRATION, "Dokuma Salonu A - Tezgah 2", "mm/s",
                     0.0, 2.5, Severity.MEDIUM);
-            createSensor("TITRESIM-TEZGAH-A3", SensorType.VIBRATION, "Dokuma Salonu A - Tezgah 3", "mm/s",
-                    0.0, 2.5, Severity.MEDIUM);
 
             createSensor("DEVIR-TEZGAH-A1", SensorType.RPM, "Dokuma Salonu A - Tezgah 1", "dev/dak",
                     350.0, 750.0, Severity.MEDIUM);
             createSensor("DEVIR-TEZGAH-A2", SensorType.RPM, "Dokuma Salonu A - Tezgah 2", "dev/dak",
-                    350.0, 750.0, Severity.MEDIUM);
-            createSensor("DEVIR-TEZGAH-A3", SensorType.RPM, "Dokuma Salonu A - Tezgah 3", "dev/dak",
                     350.0, 750.0, Severity.MEDIUM);
 
             // Iplik Gerilimi - Hazirlik Bolumu
@@ -59,8 +53,6 @@ public class SensorDataInitializer {
 
             // Nem - Salon geneli (iplik kalitesi icin kritik)
             createSensor("NEM-SALON-A", SensorType.HUMIDITY, "Dokuma Salonu A", "% RH",
-                    55.0, 80.0, Severity.HIGH);
-            createSensor("NEM-SALON-B", SensorType.HUMIDITY, "Dokuma Salonu B", "% RH",
                     55.0, 80.0, Severity.HIGH);
 
             // Guc Tuketimi - Ana Pano

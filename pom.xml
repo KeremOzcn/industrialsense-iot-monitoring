@@ -149,6 +149,19 @@
                             </exclude>
                         </excludes>
                     </configuration>
+                    <!-- This project imports spring-boot-dependencies as a BOM rather than
+                         extending spring-boot-starter-parent, so the executions binding that
+                         parent normally provides for free is missing without this block —
+                         without it, `mvn package`/`install` silently produces a plain (non-
+                         executable) jar; only `spring-boot:run` and IDE launches worked. -->
+                    <executions>
+                        <execution>
+                            <id>repackage</id>
+                            <goals>
+                                <goal>repackage</goal>
+                            </goals>
+                        </execution>
+                    </executions>
                 </plugin>
 
                 <!-- Checkstyle -->
