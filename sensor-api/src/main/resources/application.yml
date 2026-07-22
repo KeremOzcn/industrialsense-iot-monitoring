@@ -81,26 +81,29 @@ logging:
 
 
 # ======================== Sensor Simulator ======================
+# Demo simulator settings tuned for realistic, low-frequency anomalies.
+# interval-ms: 30000 -> one tick every 30s instead of every 5s.
+# anomaly-injection-rate: 0.02 -> ~1 anomaly per sensor every 25 min.
+# noise-percentage: 2 -> small jitter so readings look natural.
 sensor:
   simulator:
     enabled: true
-    interval-ms: 5000
-    anomaly-injection-rate: 0.10
-    noise-percentage: 5
+    interval-ms: 30000
+    anomaly-injection-rate: 0.02
+    noise-percentage: 2
     api-username: admin
     api-password: admin123
 
-# ======================== Security / JWT ========================
+# ======================== Anomaly Email Alerts ===================
 app:
+  alerts:
+    enabled: true
+    from-address: alerts@industrialsense.local
+    recipients: ${ALERT_RECIPIENTS:}
+    cooldown-minutes: 60
+
   security:
     jwt-secret: dev-secret-key-must-be-at-least-256-bits-long-for-hmac-sha256-algorithm
     jwt-expiration-ms: 86400000
     admin-username: admin
     admin-password: "{noop}admin123"
-
-  # ====================== Anomaly Email Alerts ===================
-  alerts:
-    enabled: true
-    from-address: alerts@industrialsense.local
-    recipients: oncall@industrialsense.local
-    cooldown-minutes: 15

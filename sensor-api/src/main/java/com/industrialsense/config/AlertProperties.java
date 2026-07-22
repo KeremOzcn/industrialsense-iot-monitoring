@@ -31,5 +31,5 @@ public class AlertProperties {
      * Minimum time between two alerts for the same sensor, to avoid flooding
      * recipients while a sensor remains in a sustained anomalous state.
      */
-    private int cooldownMinutes = 15;
+    private int cooldownMinutes = 60;
 }

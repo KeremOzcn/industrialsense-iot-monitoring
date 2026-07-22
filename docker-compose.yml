@@ -84,6 +84,7 @@ services:
       DB_PORT: "5432"
       AI_PREDICTOR_URL: http://anomaly-predictor:8000
       SMTP_HOST: mailhog
+      ALERT_RECIPIENTS: ${ALERT_RECIPIENTS:-keremozcan8118@gmail.com}
     ports:
       - "8081:8081"
     depends_on:
@@ -100,6 +101,24 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
+
+  # meter-gateway — reads fabric length from a serial-port meter and forwards
+  # readings to the sensor-api. Disabled by default; enable when the physical
+  # meter is connected and update meter-gateway/.env accordingly.
+  meter-gateway:
+    build:
+      context: ./meter-gateway
+    container_name: industrialsense_meter_gateway
+    env_file:
+      - meter-gateway/.env
+    environment:
+      API_BASE_URL: http://sensor-api:8081
+    depends_on:
+      sensor-api:
+        condition: service_healthy
+    restart: unless-stopped
+    profiles:
+      - meter
 
 volumes:
   pgdata:

@@ -55,7 +55,7 @@ class EmailAlertServiceTest {
         alertProperties.setEnabled(true);
         alertProperties.setFromAddress("alerts@industrialsense.local");
         alertProperties.setRecipients(List.of("ops@industrialsense.local"));
-        alertProperties.setCooldownMinutes(15);
+        alertProperties.setCooldownMinutes(60);
 
         emailAlertService = new EmailAlertService(mailSender, sensorRepository, alertRepository, alertProperties);
 
@@ -76,7 +76,8 @@ class EmailAlertServiceTest {
     @Test
     @DisplayName("Sends email and records a SENT alert on success")
     void sendRuleBasedAlert_success() {
-        when(alertRepository.findTopBySensorIdOrderByCreatedAtDesc(1L)).thenReturn(Optional.empty());
+        // Range 0.3-2.1 (width 1.8). Value 5.5 exceeds upper bound by 3.4 (>60% of 1.8), so it is critical.
+        lenient().when(alertRepository.findTopBySensorIdOrderByCreatedAtDesc(1L)).thenReturn(Optional.empty());
 
         emailAlertService.sendRuleBasedAlertAsync(1L, 50L, 5.5, 0.3, 2.1, Severity.HIGH, Instant.now());
 
@@ -96,7 +97,8 @@ class EmailAlertServiceTest {
     @Test
     @DisplayName("Records a FAILED alert when the mail send throws, without propagating")
     void sendRuleBasedAlert_mailFailure_recordsFailedStatus() {
-        when(alertRepository.findTopBySensorIdOrderByCreatedAtDesc(1L)).thenReturn(Optional.empty());
+        // Range 0.3-2.1 (width 1.8). Value 5.5 exceeds upper bound by 3.4 (>60% of 1.8), so it is critical.
+        lenient().when(alertRepository.findTopBySensorIdOrderByCreatedAtDesc(1L)).thenReturn(Optional.empty());
         doThrow(new MailSendException("SMTP unreachable")).when(mailSender).send(any(SimpleMailMessage.class));
 
         emailAlertService.sendRuleBasedAlertAsync(1L, 50L, 5.5, 0.3, 2.1, Severity.HIGH, Instant.now());
@@ -128,14 +130,47 @@ class EmailAlertServiceTest {
     }
 
     @Test
-    @DisplayName("Skips sending while the sensor is within its cooldown window")
+    @DisplayName("Skips sending while the sensor is within its cooldown window for a non-critical deviation")
     void sendRuleBasedAlert_withinCooldown_skipsSending() {
         AnomalyAlert recentAlert = AnomalyAlert.builder()
                 .createdAt(Instant.now().minusSeconds(60))
                 .build();
         when(alertRepository.findTopBySensorIdOrderByCreatedAtDesc(1L)).thenReturn(Optional.of(recentAlert));
 
-        emailAlertService.sendRuleBasedAlertAsync(1L, 50L, 5.5, 0.3, 2.1, Severity.HIGH, Instant.now());
+        // Range 10-50 (width 40). Value 55 exceeds upper bound by 5 (<60% of 40), so it is NOT critical.
+        emailAlertService.sendRuleBasedAlertAsync(1L, 50L, 55.0, 10.0, 50.0, Severity.HIGH, Instant.now());
+
+        verifyNoInteractions(mailSender);
+        verify(alertRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Bypasses cooldown for a critical HIGH severity deviation exceeding 60% of range")
+    void sendRuleBasedAlert_criticalDeviation_bypassesCooldown() {
+        AnomalyAlert recentAlert = AnomalyAlert.builder()
+                .createdAt(Instant.now().minusSeconds(60))
+                .build();
+        lenient().when(alertRepository.findTopBySensorIdOrderByCreatedAtDesc(1L)).thenReturn(Optional.of(recentAlert));
+
+        // Range is 10-50 (width 40). 60% of 40 = 24. Value 95 exceeds upper bound by 45 (>24).
+        emailAlertService.sendRuleBasedAlertAsync(1L, 50L, 95.0, 10.0, 50.0, Severity.HIGH, Instant.now());
+
+        verify(mailSender).send(any(SimpleMailMessage.class));
+        ArgumentCaptor<AnomalyAlert> captor = ArgumentCaptor.forClass(AnomalyAlert.class);
+        verify(alertRepository).save(captor.capture());
+        assertThat(captor.getValue().getSubject()).contains("CRITICAL HIGH");
+    }
+
+    @Test
+    @DisplayName("Respects cooldown for a non-critical HIGH severity deviation")
+    void sendRuleBasedAlert_nonCriticalDeviation_respectsCooldown() {
+        AnomalyAlert recentAlert = AnomalyAlert.builder()
+                .createdAt(Instant.now().minusSeconds(60))
+                .build();
+        when(alertRepository.findTopBySensorIdOrderByCreatedAtDesc(1L)).thenReturn(Optional.of(recentAlert));
+
+        // Range is 10-50 (width 40). 60% of 40 = 24. Value 55 exceeds upper bound by 5 (<24).
+        emailAlertService.sendRuleBasedAlertAsync(1L, 50L, 55.0, 10.0, 50.0, Severity.HIGH, Instant.now());
 
         verifyNoInteractions(mailSender);
         verify(alertRepository, never()).save(any());

@@ -177,12 +177,14 @@ public class SensorDataGenerator {
             log.info("[SIMULATOR] Anomali injekte ediliyor: {}", sensorName);
             boolean spikeUp = random.nextBoolean();
             value = switch (type) {
-                case "TEMPERATURE"       -> spikeUp ? 52.0 : 10.0;
-                case "HUMIDITY"          -> spikeUp ? 88.0 : 45.0;
-                case "VIBRATION"         -> spikeUp ? 5.5  : 0.0;
-                case "THREAD_TENSION"    -> spikeUp ? 220.0 : 55.0;
-                case "RPM"               -> spikeUp ? 820.0 : 280.0;
-                case "POWER_CONSUMPTION" -> spikeUp ? 145.0 : 2.0;
+                // Tuned to be clearly anomalous but still physically plausible,
+                // so the demo looks like a real industrial sensor rather than a broken one.
+                case "TEMPERATURE"       -> spikeUp ? 42.0 : 15.0;
+                case "HUMIDITY"          -> spikeUp ? 82.0 : 35.0;
+                case "VIBRATION"         -> spikeUp ? 3.5  : 0.1;
+                case "THREAD_TENSION"    -> spikeUp ? 200.0 : 70.0;
+                case "RPM"               -> spikeUp ? 750.0 : 320.0;
+                case "POWER_CONSUMPTION" -> spikeUp ? 130.0 : 10.0;
                 default                  -> spikeUp ? value * 2.0 : value * 0.5;
             };
         }

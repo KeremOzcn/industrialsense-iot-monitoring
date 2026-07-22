@@ -45,9 +45,11 @@ def predict_anomaly(request: PredictionRequest):
     last_value = readings[-1]
     z_score = (last_value - mean) / std_dev
     
-    # In industrial settings, a Z-score >= 3.0 or <= -3.0 indicates 
-    # a 99.7% probability that the event is anomalous.
-    is_anomalous = abs(z_score) >= 3.0
+    # In industrial settings, a Z-score >= 3.0 or <= -3.0 indicates
+    # a 99.7% probability that the event is anomalous. We use 4.0 here
+    # so the predictor only flags severe statistical excursions and
+    # avoids crying wolf on normal process jitter.
+    is_anomalous = abs(z_score) >= 4.0
     
     return PredictionResponse(
         sensor_id=request.sensor_id,

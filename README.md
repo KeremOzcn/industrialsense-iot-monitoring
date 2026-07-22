@@ -150,7 +150,7 @@ mvn spring-boot:run -Dspring-boot.run.profiles=prod
 | `SMTP_USERNAME` / `SMTP_PASSWORD` | Yes | SMTP credentials |
 | `ALERT_FROM_EMAIL` | Yes* | Sender address for anomaly alert emails |
 | `ALERT_RECIPIENTS` | Yes* | Comma-separated recipient list (e.g. `ops@x.com,oncall@x.com`) |
-| `ALERT_COOLDOWN_MINUTES` | No | Minimum minutes between alerts for the same sensor (default: `15`) |
+| `ALERT_COOLDOWN_MINUTES` | No | Minimum minutes between alerts for the same sensor (default: `60`) |
 | `ALERTS_ENABLED` | No | Master on/off switch for email alerts (default: `true`) |
 
 *If unset, alerting is skipped with a warning rather than failing startup — the rest of the API keeps working.
@@ -250,7 +250,8 @@ When either engine flags an anomaly, `EmailAlertService` raises an alert:
 
 - **Template-based, not LLM-generated** — the message is composed deterministically from the sensor, severity, breached threshold (or Z-score), and a sensor-type-specific recommended action (e.g. vibration → "inspect bearing wear and shaft alignment"). No external AI API, key, or cost.
 - **Async** (`@Async` on a dedicated bounded thread pool) — a slow or unreachable SMTP server never delays the reading-submission response.
-- **Cooldown per sensor** (default 15 min, `ALERT_COOLDOWN_MINUTES`) — prevents flooding recipients while a sensor stays in a sustained anomalous state.
+- **Cooldown per sensor** (default 60 min, `ALERT_COOLDOWN_MINUTES`) — prevents flooding recipients while a sensor stays in a sustained anomalous state.
+- **Critical deviation bypass** — HIGH severity rule-engine alerts that exceed 60% of the expected range bypass the cooldown and get a "CRITICAL HIGH" subject prefix.
 - **Full audit trail** — every attempt (sent or failed) is recorded in the `anomaly_alerts` table and readable via `GET /api/alerts`, regardless of delivery outcome.
 - **Local dev**: emails go to MailHog (`http://localhost:8025`) — no real mailbox needed. **Prod**: any SMTP provider via `SMTP_*` env vars.
 
@@ -263,16 +264,53 @@ cd sensor-api
 mvn test
 ```
 
-**24 tests — 0 failures:**
+**58 tests — 0 failures:**
 
 | Suite | Tests | Type |
 |---|---|---|
 | `AnomalyDetectionServiceTest` | 10 — boundary, multi-rule, null-safety | Unit |
-| `EmailAlertServiceTest` | 7 — send/fail/cooldown/disabled/no-recipients | Unit |
+| `EmailAlertServiceTest` | 9 — send/fail/cooldown/disabled/no-recipients/critical-deviation | Unit |
+| `AIPredictionServiceTest` | 3 — insufficient readings, predictor call, no readings | Unit |
+| `SensorReadingServiceTest` | 10 — submit/bulk/overview | Unit |
+| `SensorServiceTest` | 9 — CRUD/rules | Unit |
+| `GlobalExceptionHandlerTest` | 4 — exception handlers | Unit |
+| `DtoMappingTest` | 6 — DTO mapping / ApiResponse | Unit |
 | `SensorIntegrationTest` | 6 — full HTTP, real Spring context, H2 | Integration |
 | `IndustrialSenseApplicationTests` | 1 — context load | Smoke |
 
 Alerts are disabled in the `test` profile (`application-test.yml`) — tests assert on the detection pipeline, not on real email delivery.
+
+---
+
+## Physical Meter Integration (Serial Port)
+
+A skeleton gateway for connecting a real fabric-length meter via COM1 is provided
+under `meter-gateway/`. It is **not started by default** so the stack keeps
+running without a physical device.
+
+### Preparing the meter
+
+1. Copy the example configuration:
+   ```bash
+   cp meter-gateway/.env.example meter-gateway/.env
+   ```
+2. Edit `meter-gateway/.env`:
+   - `SERIAL_PORT` — e.g. `COM1` (Windows), `/dev/ttyUSB0` (Linux), `/dev/tty.usbserial-*` (macOS)
+   - `SERIAL_BAUD`, `SERIAL_PARITY`, `SERIAL_STOPBITS` — must match the meter
+   - `SENSOR_NAME`, `SENSOR_TYPE`, `SENSOR_LOCATION`, `SENSOR_UNIT`
+   - `POLL_INTERVAL_SECONDS` — how often to read/forward (use `0` for event-driven)
+3. Update `parse_meter_value()` in `meter-gateway/gateway.py` once the meter's
+   output format is known.
+
+### Running with the meter
+
+```bash
+docker compose --profile meter up -d
+```
+
+The gateway authenticates with `sensor-api`, auto-registers the sensor if
+`SENSOR_ID` is empty, and forwards each parsed value to
+`POST /api/sensors/{id}/readings`.
 
 ---
 
@@ -304,10 +342,15 @@ JavaProject/
 ├── sensor-simulator/                # Embedded scheduled data generator
 │   └── src/main/java/.../simulator/
 │       └── SensorDataGenerator.java
-└── anomaly-predictor/               # Python AI microservice
-    ├── main.py                      # Z-score prediction endpoint (FastAPI)
+├── anomaly-predictor/               # Python AI microservice
+│   ├── main.py                      # Z-score prediction endpoint (FastAPI)
+│   ├── requirements.txt
+│   └── Dockerfile
+└── meter-gateway/                   # Physical serial-port meter integration (optional)
+    ├── gateway.py                   # Reads COM1 meter, forwards to sensor-api
     ├── requirements.txt
-    └── Dockerfile
+    ├── Dockerfile
+    └── .env.example
 ```
 
 ---

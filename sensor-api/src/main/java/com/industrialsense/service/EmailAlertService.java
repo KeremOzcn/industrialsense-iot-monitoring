@@ -46,6 +46,14 @@ public class EmailAlertService {
 
     private static final Map<SensorType, String> RECOMMENDED_ACTIONS = buildRecommendedActions();
 
+    /**
+     * Percentage of the expected range that, when exceeded by a HIGH severity
+     * rule-engine anomaly, bypasses the normal cooldown and sends an immediate
+     * critical alert. Prevents silently missing severe excursions while still
+     * throttling routine threshold breaches.
+     */
+    private static final double CRITICAL_DEVIATION_PERCENT = 0.60;
+
     private final JavaMailSender mailSender;
     private final SensorRepository sensorRepository;
     private final AnomalyAlertRepository alertRepository;
@@ -116,21 +124,27 @@ public class EmailAlertService {
 
         Object lock = sensorLocks.computeIfAbsent(sensor.getId(), id -> new Object());
         synchronized (lock) {
-            if (isInCooldown(sensor.getId())) {
+            boolean critical = isCriticalDeviation(value, minThreshold, maxThreshold, severity);
+            if (!critical && isInCooldown(sensor.getId())) {
                 log.debug("Sensor {} is within its alert cooldown window; skipping alert.", sensor.getName());
                 return;
             }
+            if (critical) {
+                log.warn("Sensor {} triggered a critical alert ({}% beyond expected range); bypassing cooldown.",
+                        sensor.getName(), (int) (CRITICAL_DEVIATION_PERCENT * 100));
+            }
             dispatchToRecipients(sensor, readingId, value, minThreshold, maxThreshold, severity, source,
-                    timestamp, zScore);
+                    timestamp, zScore, critical);
         }
     }
 
     @SuppressWarnings("null") // Spring Data save() @NonNull generic not resolved by IDE null checker
     private void dispatchToRecipients(Sensor sensor, Long readingId, double value, Double minThreshold,
                                        Double maxThreshold, Severity severity, AlertSource source,
-                                       Instant timestamp, Double zScore) {
+                                       Instant timestamp, Double zScore, boolean critical) {
+        String severityLabel = critical ? "CRITICAL " + severity : severity.toString();
         String subject = String.format(Locale.ROOT, "[IndustrialSense] %s anomaly detected - %s (%s)",
-                severity, sensor.getName(), sensor.getLocation());
+                severityLabel, sensor.getName(), sensor.getLocation());
         String body = buildBody(sensor, value, minThreshold, maxThreshold, severity, source, timestamp, zScore);
 
         for (String recipient : alertProperties.getRecipients()) {
@@ -174,6 +188,24 @@ public class EmailAlertService {
         return alertRepository.findTopBySensorIdOrderByCreatedAtDesc(sensorId)
                 .map(alert -> alert.getCreatedAt().isAfter(cutoff))
                 .orElse(false);
+    }
+
+    /**
+     * Determines whether a rule-engine threshold breach is severe enough to
+     * bypass the per-sensor cooldown. Only applies when both thresholds are
+     * defined and the declared severity is HIGH; the deviation must exceed the
+     * configured percentage of the expected operating range.
+     */
+    private boolean isCriticalDeviation(double value, Double minThreshold, Double maxThreshold, Severity severity) {
+        if (severity != Severity.HIGH || minThreshold == null || maxThreshold == null) {
+            return false;
+        }
+        double range = maxThreshold - minThreshold;
+        if (range <= 0) {
+            return false;
+        }
+        double deviation = (value < minThreshold) ? (minThreshold - value) : (value - maxThreshold);
+        return deviation > range * CRITICAL_DEVIATION_PERCENT;
     }
 
     private String buildBody(Sensor sensor, double value, Double minThreshold, Double maxThreshold,
