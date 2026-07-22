@@ -5,9 +5,15 @@ IndustrialSense Meter Gateway
 Reads fabric length measurements from a serial-port connected meter and
 forwards them to the IndustrialSense sensor-api as sensor readings.
 
-This is a skeleton implementation. When the physical meter arrives, update:
+Default configuration targets a BTSR IS3F/MTC-style metric counter
+connected through an FTDI USB-RS232 adapter (e.g. Assmann DA-70156).
+The IS3F/MTC is a yarn meter-counter used on winding/copsing/texturing
+machines; it reports collected yarn length in meters over a simple
+RS232 ASCII stream.
+
+When the physical meter arrives, verify:
   - SERIAL_PORT, SERIAL_BAUD, parity/stopbits in .env
-  - parse_meter_value() to match the meter's actual output format
+  - parse_meter_value() matches the meter's actual output format
   - POLL_INTERVAL_SECONDS if the meter sends data continuously or on events
 
 The gateway handles authentication, sensor auto-registration, and graceful
@@ -65,8 +71,8 @@ class Config:
             api_username=os.getenv("API_USERNAME", "admin"),
             api_password=os.getenv("API_PASSWORD", "admin123"),
             sensor_id=int(os.getenv("SENSOR_ID")) if os.getenv("SENSOR_ID") else None,
-            sensor_name=os.getenv("SENSOR_NAME", "Fabric Length Meter #1"),
-            sensor_type=os.getenv("SENSOR_TYPE", "THREAD_TENSION"),
+            sensor_name=os.getenv("SENSOR_NAME", "IS3F-MTC-Weaving-Line-A"),
+            sensor_type=os.getenv("SENSOR_TYPE", "FABRIC_LENGTH"),
             sensor_location=os.getenv("SENSOR_LOCATION", "Weaving Line A"),
             sensor_unit=os.getenv("SENSOR_UNIT", "m"),
         )
@@ -136,21 +142,33 @@ def parse_meter_value(raw_line: bytes) -> Optional[float]:
     """
     Parse a raw serial line into a numeric meter value.
 
-    TODO: Replace this placeholder with the real format once the physical meter
-    is connected. Common patterns:
+    Default parser targets a BTSR IS3F/MTC-style metric counter that emits
+    collected length in meters as an ASCII line. Common real formats:
       - Plain float: b"123.45\\r\\n"
-      - Prefixed:    b"M:123.45\\r\\n"
+      - Prefixed:    b"M:123.45\\r\\n" or b"L=123.45\\r\\n"
       - CSV:         b"123.45,OK\\r\\n"
+      - IS3F/MTC-ish: b"MTC 123.45 m\\r\\n"
+
+    The parser extracts the first valid floating-point number it finds.
     """
     try:
         text = raw_line.decode("ascii", errors="ignore").strip()
         if not text:
             return None
-        # Remove common non-numeric prefixes/suffixes as a safe default.
-        cleaned = "".join(ch for ch in text if ch.isdigit() or ch in ".-")
-        if not cleaned:
+
+        # Strip known prefixes/labels so the first number is the length.
+        lowered = text.lower()
+        for prefix in ("mtc", "m:", "l=", "len", "length", "meter", "meters"):
+            if lowered.startswith(prefix):
+                text = text[len(prefix):].strip()
+                break
+
+        # Extract the first floating-point token.
+        import re
+        match = re.search(r"[-+]?\d*\.?\d+", text)
+        if not match:
             return None
-        return float(cleaned)
+        return float(match.group(0))
     except ValueError:
         log.warning("Could not parse meter value from: %r", raw_line)
         return None

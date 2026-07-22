@@ -20,5 +20,8 @@ public enum SensorType {
     RPM,
 
     /** Güç tüketimi — kW */
-    POWER_CONSUMPTION
+    POWER_CONSUMPTION,
+
+    /** Kumaş/malzeme uzunluğu — m (dokuma tezgahlarından metre ölçer) */
+    FABRIC_LENGTH
 }

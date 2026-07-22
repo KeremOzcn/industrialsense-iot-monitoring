@@ -63,9 +63,9 @@ A production-grade Spring Boot application that ingests live sensor data from fa
 | `VIBRATION` | mm/s | 0.3 – 2.1 | < 0 or > 5.5 |
 | `THREAD_TENSION` | cN | 90 – 170 | < 55 or > 220 |
 | `RPM` | rpm | 380 – 710 | < 280 or > 820 |
-| `POWER_CONSUMPTION` | kW | 30 – 100 | < 2 or > 145 |
+| `FABRIC_LENGTH` | m | 0 – 10 000 | depends on target |
 
----
+*Default simulator settings: 30 s interval, 2 % anomaly injection, 2 % noise — tuned for realistic, low-frequency anomalies.*
 
 ## Technology Stack
 
@@ -240,7 +240,7 @@ When a reading is submitted, two engines run:
    Loads all `AnomalyRule` records for the sensor and checks each threshold. If any rule is breached (`value < minThreshold` or `value > maxThreshold`), the reading is persisted with `isAnomaly = true`.
 
 2. **AI Predictor** (`AIPredictionService`) — asynchronous, non-blocking.
-   After the reading is saved, the last 20 readings are sent to the FastAPI Z-score service via WebClient. If `|Z-score| ≥ 3.0` (3-sigma rule), a predictive anomaly is flagged. This does not block the HTTP response.
+   After the reading is saved, the last 20 readings are sent to the FastAPI Z-score service via WebClient. If `|Z-score| ≥ 4.0`, a predictive anomaly is flagged. This does not block the HTTP response.
 
 ---
 
@@ -284,9 +284,15 @@ Alerts are disabled in the `test` profile (`application-test.yml`) — tests ass
 
 ## Physical Meter Integration (Serial Port)
 
-A skeleton gateway for connecting a real fabric-length meter via COM1 is provided
-under `meter-gateway/`. It is **not started by default** so the stack keeps
-running without a physical device.
+A skeleton gateway for connecting a real fabric-length meter via RS232 is
+provided under `meter-gateway/`. It is **not started by default** so the stack
+keeps running without a physical device.
+
+The default configuration models a **BTSR IS3F/MTC** metric counter (yarn
+meter-counter used on winding/copsing/texturing machines, connected through an
+FTDI USB-RS232 adapter such as the Assmann DA-70156). The gateway expects the
+meter to emit collected length in meters as a simple ASCII stream, e.g.
+`MTC 123.45 m` or `M:123.45`.
 
 ### Preparing the meter
 
